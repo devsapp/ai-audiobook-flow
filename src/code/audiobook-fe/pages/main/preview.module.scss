@@ -1,0 +1,17 @@
+.previewHeader {
+    :global {
+      .ant-drawer-header-title {
+        flex-direction: row-reverse;
+        .ant-drawer-close {
+          margin-right: 0;
+        }
+      }
+    }
+  }
+  
+  .textDiv {
+    font-size: 14px;
+    line-height: 24px;
+    color: #3d3d3d;
+  }
+  

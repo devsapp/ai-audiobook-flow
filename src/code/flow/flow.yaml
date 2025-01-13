@@ -1,0 +1,128 @@
+Type: StateMachine
+Name: ${this.props.name}
+SpecVersion: v1
+StartAt: Parallel
+States:
+  - Type: Parallel
+    Name: Parallel
+    OutputConstructor:
+      $: jsonMerge($Output.Branch2, jsonMerge($Output.Branch1, $Output.Branch0))
+    Branches:
+      - StartAt: PromptTransfromer
+        States:
+          - Type: Task
+            Name: PromptTransfromer
+            Action: DashScope:QwenTextGeneration
+            TaskMode: RequestComplete
+            Parameters:
+              model: qwen-max
+              api_key: ${vars.dashscopeApiKey}
+              enable_search: false
+              max_tokens: 1024
+              top_p: 0.8
+              temperature: 0.5
+              messages:
+                - role: user
+                  content.$: >-
+                    format("已知输入内容《{}》, 请将上述内容进行英文提示词的转化，请直接给出英文提示词结果",
+                    $Input.input)
+                - role: system
+                  content: 你是一个AI智能助手。
+            OutputConstructor:
+              $: $Input
+              PromptTransfromer_output.$: toJSON($Output.output.choices[0].message.content)
+            Next: Flux
+          - Type: Task
+            Name: Flux
+            Action: FC:InvokeFunction
+            TaskMode: RequestComplete
+            Parameters:
+              invocationType: Sync
+              body:
+                prompt.$: $Input.PromptTransfromer_output
+              resourceArn: >-
+                acs:fc:${vars.region}:${this.props.accountId}:functions/${vars.fluxFnName}/LATEST
+            OutputConstructor:
+              $: $Input
+              Flux_bannerUrl.$: $Output.Body
+            End: true
+      - StartAt: COSYVOICE
+        States:
+          - Type: Task
+            Name: COSYVOICE
+            Action: FC:InvokeFunction
+            TaskMode: RequestComplete
+            Parameters:
+              invocationType: Sync
+              body:
+                content.$: $Input.input
+                voice.$: $Input.voice
+              resourceArn: >-
+                acs:fc:${vars.region}:${this.props.accountId}:functions/${vars.cosyVoiceFnName}/LATEST
+            OutputConstructor:
+              $: $Input
+              COSYVOICE_audioUrl.$: $Output.Body
+            Next: Paraformer
+          - Type: Task
+            Name: Paraformer
+            Action: FC:InvokeFunction
+            TaskMode: RequestComplete
+            Parameters:
+              invocationType: Sync
+              body:
+                url.$: $Input.COSYVOICE_audioUrl
+              resourceArn: >-
+                acs:fc:${vars.region}:${this.props.accountId}:functions/${vars.paraformerFnName}/LATEST
+            OutputConstructor:
+              Paraformer_audioUrl.$: $Input.COSYVOICE_audioUrl
+              $: $Input
+              Paraformer_subtitleObj.$: $Output.Body
+            End: true
+      - StartAt: TitleExport
+        States:
+          - Type: Task
+            Name: TitleExport
+            Action: DashScope:QwenTextGeneration
+            TaskMode: RequestComplete
+            Parameters:
+              model: qwen-max
+              api_key: ${vars.dashscopeApiKey}
+              enable_search: false
+              max_tokens: 1024
+              top_p: 0.8
+              temperature: 0.5
+              messages:
+                - role: user
+                  content.$: >-
+                    format("将输入内容{}总结成5-6个字的{}标题, 直接返回标题内容即可",
+                    $Input.input,$Input.language)
+                - role: system
+                  content: 你是一个AI智能助手。
+            OutputConstructor:
+              $: $Input
+              TitleExport_title.$: toJSON($Output.output.choices[0].message.content)
+            End: true
+    Next: RequestToRemotion
+  - Type: Task
+    Name: RequestToRemotion
+    Action: HTTP:Request
+    TaskMode: RequestComplete
+    InputConstructor:
+      bannerUrl.$: $Input["Flux_bannerUrl"]
+      audioUrl.$: $Input["Paraformer_audioUrl"]
+      lang.$: $Input["lang"]
+      $: $Input
+      title.$: $Input["TitleExport_title"]
+      subtitleObj.$: $Input["Paraformer_subtitleObj"]
+    Parameters:
+      method: POST
+      url: ${this.props.compositionEndpoint}/invoke
+      body:
+        bannerUrl.$: $Input.bannerUrl
+        audioUrl.$: $Input.audioUrl
+        title.$: $Input.title
+        subtitleObj.$: $Input.subtitleObj
+        lang.$: $Input.lang
+      headers:
+        Content-Type: application/json
+    End: true

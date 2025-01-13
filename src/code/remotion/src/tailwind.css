@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+
+.paragraph .paragraph-pan {
+    margin-right: 12px;
+}
+  
+.paragraph .paragraph-pan:last-child {
+    margin-right: 0;
+}
+  

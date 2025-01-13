@@ -1,0 +1,4 @@
+node_modules
+.git
+audiobook-fe/.next/cache
+audiobook-fe/assets

@@ -1,0 +1,55 @@
+.main {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+}
+
+.top {
+  flex: none;
+  height: 48px;
+  border-bottom: 1px solid #E6E8EB;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 20px;
+}
+
+.topLeft {
+  display: flex;
+  align-items: center;
+
+  img {
+    width: 24px;
+    margin-right: 12px;
+  }
+
+  h1 {
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 24px;
+    color: #1366ec;
+    margin: 0;
+  }
+}
+
+.topRight {
+  img {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+  }
+}
+
+.fullContent {
+  flex: auto;
+  display: flex;
+  overflow: hidden;
+}
+
+.content {
+  height: 100%;
+  overflow: auto;
+  flex: auto;
+  background-color: #f2f2f2;
+}

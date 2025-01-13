@@ -1,0 +1,45 @@
+.container {
+    position: relative;
+
+    .videoSkeleton {
+        margin: 20px 0;
+        height: 300px;
+
+        :global {
+            .ant-skeleton-content {
+                background: #cccccc3b;
+                border-radius: 5px;
+            }
+
+            .ant-skeleton-title {
+                margin: auto;
+                margin-top: 15%;
+            }
+
+            .ant-skeleton-paragraph {
+                display: none;
+            }
+        }
+    }
+
+    .text {
+        font-size: 14px;
+        color: #9E9E9E;
+        position: absolute;
+        top: 30%;
+        left: 30%;
+    }
+
+    .contentSkeleton {
+        display: flex;
+        align-items: center;
+        background: #cccccc3b;
+        border-radius: 5px;
+        padding: 20px;
+
+        :global(.ant-skeleton-image) {
+            margin-right: 30px;
+            width: 160px;
+        }
+    }
+}

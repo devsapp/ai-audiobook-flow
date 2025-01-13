@@ -1,0 +1,51 @@
+.paragraph-zh {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); /* 自适应列宽 */
+    .paragraph-container {
+        min-width: 120px;
+    }
+}
+.paragraph-en {
+    display: flex;
+    flex-wrap: wrap;
+    .paragraph-container {
+        min-width: auto;
+    }
+}
+
+.paragraph {
+    gap: 12px; /* 列间距 */
+    .paragraph-span {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+        .paragraph-span-pinyin {
+            width: 100%;
+            transition: background-color 0.3s ease;
+            padding: 0;
+            line-height: 1.8;
+            display: inline;
+            margin-bottom: 2;
+            font-size: 32px;
+            box-decoration-break: clone;
+            -webkit-border-before-color: clone;
+        }
+        .paragraph-span-zh {
+           
+        }
+        .paragraph-span-text {
+            width: 100%;
+            transition: background-color 0.3s ease;
+            padding: 0;
+            line-height: 1.8;
+            display: inline;
+            margin-bottom: 2;
+            box-decoration-break: clone;
+            -webkit-border-before-color: clone;
+        }
+    }
+}
+  
+
+  

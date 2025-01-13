@@ -1,0 +1,36 @@
+.loading {
+  width: 100%;
+  height: 240px;
+  position: relative;
+  overflow: hidden;
+
+  video {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  div {
+    position: absolute;
+    z-index: 1;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  img {
+    margin-top: 60px;
+    width: 80px;
+  }
+
+  span {
+    margin-top: 12px;
+    font-size: 14px;
+    line-height: 20px;
+    color: #181818;
+  }
+}

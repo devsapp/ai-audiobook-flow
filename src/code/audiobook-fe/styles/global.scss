@@ -1,0 +1,50 @@
+// @tailwind base;
+// @tailwind components;
+// @tailwind utilities;
+
+body,
+img {
+    margin: 0;
+    padding: 0;
+}
+
+div,
+i {
+    box-sizing: border-box;
+}
+
+a {
+    text-decoration: none;
+}
+
+.icon {
+    width: 1em;
+    height: 1em;
+    vertical-align: -0.15em;
+    fill: currentcolor;
+    overflow: hidden;
+}
+
+p {
+    margin: 0;
+    padding: 0;
+}
+
+::-webkit-scrollbar {
+    width: 5px;
+    height: 5px;
+}
+
+::-webkit-scrollbar-track {
+    background: #f1f1f1;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: #eee;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: #8fddff;
+}

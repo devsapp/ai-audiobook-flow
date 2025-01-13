@@ -1,0 +1,306 @@
+edition: 3.0.0
+name: ai-audiobook-flow
+access: "{{ access }}"
+vars:
+  region: "{{ region }}"
+  name: "{{ projectName }}" #这里的 name 是 project name，用于作为资源前缀
+  dashscopeApiKey: "{{ dashscopeApiKey }}"
+  bucketName: "{{ ossBucket }}"
+  paraformerFnName: audiobook_paraformer_{{workspace}}
+  fluxFnName: audiobook_flux_{{workspace}}
+  cosyVoiceFnName: audiobook_cosyvoice_{{workspace}}
+  videoGenerateFnName: audiobook_videogenerate_{{workspace}}
+  videoCompositionFnName: audiobook_videocomposition_{{workspace}}
+  videoMergeFnName: audiobook_videomerge_{{workspace}}
+  audioBookFeName: audiobook_fe_{{workspace}}
+  invokeOssRole: "{{ invokeOssRole }}"
+resources:
+  Paraformer:
+    component: fc3
+    props:
+      region: ${vars.region}
+      handler: index.handler
+      role: ${vars.invokeOssRole}
+      description: ''
+      timeout: 600
+      diskSize: 512
+      internetAccess: true
+      functionName: ${vars.paraformerFnName}
+      runtime: python3.10
+      cpu: 0.35
+      memorySize: 512
+      code: ./code/asr-paraformer
+      layers:
+        - acs:fc:${vars.region}:1154600634854327:layers/release_dashscope/versions/1
+      environmentVariables:
+        OSS_BUCKET_NAME: ${vars.bucketName}
+        DASHSCOPE_API_KEY: ${vars.dashscopeApiKey}
+        OSS_BUCKET_OBJECT_PATH: ${vars.name}/cap_audiobook_subtitles
+        REGION: ${vars.region}
+  Flux:
+    component: fc3
+    props:
+      region: ${vars.region}
+      handler: index.handler
+      role: ${vars.invokeOssRole}
+      description: ''
+      timeout: 60
+      diskSize: 512
+      internetAccess: true
+      functionName: ${vars.fluxFnName}
+      runtime: python3.10
+      cpu: 0.35
+      memorySize: 512
+      code: ./code/flux-schnell
+      layers:
+        - acs:fc:${vars.region}:1154600634854327:layers/release_dashscope/versions/1
+      environmentVariables:
+        OSS_BUCKET_NAME: ${vars.bucketName}
+        DASHSCOPE_API_KEY: ${vars.dashscopeApiKey}
+        OSS_BUCKET_OBJECT_PATH: ${vars.name}/cap_audiobook_images
+        REGION: ${vars.region}
+  CosyVoice:
+    component: fc3
+    props:
+      region: ${vars.region}
+      handler: index.handler
+      role: ${vars.invokeOssRole}
+      description: ''
+      timeout: 60
+      diskSize: 512
+      internetAccess: true
+      functionName: ${vars.cosyVoiceFnName}
+      runtime: python3.10
+      cpu: 0.35
+      memorySize: 512
+      code: ./code/tts-cosyvoice
+      layers:
+        - acs:fc:${vars.region}:1154600634854327:layers/release_dashscope/versions/1
+      environmentVariables:
+        OSS_BUCKET_NAME: ${vars.bucketName}
+        DASHSCOPE_API_KEY: ${vars.dashscopeApiKey}
+        OSS_BUCKET_OBJECT_PATH: ${vars.name}/cap_audiobook_audios
+        REGION: ${vars.region}
+  VideoMerge:
+    component: fc3
+    props:
+      region: ${vars.region}
+      handler: index.handler
+      role: ${vars.invokeOssRole}
+      description: ''
+      timeout: 60
+      diskSize: 512
+      internetAccess: true
+      functionName: ${vars.videoMergeFnName}
+      runtime: custom.debian10
+      customRuntimeConfig:
+        port: 9000
+        command:
+          - python3
+          - app.py
+      cpu: 8
+      memorySize: 16384
+      code: ./code/video-merge
+      layers:
+        - acs:fc:${vars.region}:official:layers/Python3-Flask2x/versions/2
+        - acs:fc:${vars.region}:1154600634854327:layers/release_dashscope/versions/1
+        - acs:fc:${vars.region}:official:layers/FFmpeg6x/versions/1
+        - acs:fc:${vars.region}:1154600634854327:layers/python-video-release/versions/1
+        
+      environmentVariables:
+        OSS_BUCKET_NAME: ${vars.bucketName}
+        OSS_BUCKET_OBJECT_PATH: ${vars.name}/cap_audiobook_videos
+        REGION: ${vars.region}
+        PYTHONPATH: /opt/python:/code
+        LD_LIBRARY_PATH: >-
+           /code:/code/lib:/usr/local/lib:/opt/lib:/opt/php8.1/lib:/opt/php8.0/lib:/opt/php7.2/lib
+        PATH: >-
+          /var/fc/lang/python3.10/bin:/usr/local/bin/apache-maven/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/ruby/bin:/opt/bin:/code:/code/bin
+      triggers:
+        - triggerConfig:
+            methods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            authType: anonymous
+            disableURLInternet: false
+          triggerName: defaultTrigger
+          description: ''
+          qualifier: LATEST
+          triggerType: http
+  Remotion:
+    component: fc3
+    props:
+      region: '${vars.region}'
+      description: 编程式视频合成软件 remotion
+      timeout: 600
+      diskSize: 512
+      customRuntimeConfig:
+        port: 9000
+        command:
+          - bootstrap
+      layers:
+        - acs:fc:${vars.region}:1154600634854327:layers/release-remotion-dependencies/versions/2
+        - acs:fc:${vars.region}:official:layers/Nodejs20/versions/2
+        - >-
+          acs:fc:${vars.region}:1154600634854327:layers/release-remotion-chrome-headless-shell/versions/2
+        - >-
+          acs:fc:${vars.region}:1154600634854327:layers/release-remotion-more-dependencies/versions/1
+      runtime: custom.debian11
+      instanceConcurrency: 1
+      memorySize: 32768
+      role: ${vars.invokeOssRole}
+      cpu: 16
+      environmentVariables:
+        NODE_PATH: /opt/nodejs/node_modules
+        REGION: ${vars.region}
+        OSS_BUCKET_NAME: ${vars.bucketName}
+        OSS_BUCKET_OBJECT_PATH: ${vars.name}/cap_audiobook_videos
+        LD_LIBRARY_PATH: >-
+           /code:/code/lib:/usr/local/lib:/opt/lib:/opt/php8.1/lib:/opt/php8.0/lib:/opt/php7.2/lib
+        PATH: >-
+          /var/fc/lang/python3.12/bin:/var/fc/lang/nodejs20/bin:/usr/local/bin/apache-maven/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/ruby/bin:/opt/bin:/code:/code/bin:/opt/nodejs20/bin
+      functionName: ${vars.videoGenerateFnName}
+      code: ./code/remotion
+      triggers:
+        - triggerConfig:
+            methods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            authType: anonymous
+            disableURLInternet: false
+          triggerName: defaultTrigger
+          description: ''
+          qualifier: LATEST
+          triggerType: http
+      # customDomain:
+      #   protocol: "HTTP"
+      #   route:
+      #     path: "/*"
+      #     qualifier: "LATEST"
+      #   domainName: auto
+  VideoComposition: # 视频组合函数
+    component: fc3
+    props:
+      region: '${vars.region}'
+      description: 视频组合函数
+      timeout: 600
+      diskSize: 512
+      customRuntimeConfig:
+        port: 9000
+        command:
+          - bootstrap
+      layers:
+        - acs:fc:${vars.region}:1154600634854327:layers/release-remotion-dependencies/versions/2
+        - acs:fc:${vars.region}:official:layers/Nodejs20/versions/2
+        - >-
+          acs:fc:${vars.region}:1154600634854327:layers/release-remotion-more-dependencies/versions/1
+      runtime: custom.debian11
+      instanceConcurrency: 1
+      memorySize: 32768
+      role: ${vars.invokeOssRole}
+      cpu: 16
+      environmentVariables:
+        BASE_RENDER_SERVER: ${resources.Remotion.output.url.system_intranet_url}
+        BASE_MERGE_SERVER: ${resources.VideoMerge.output.url.system_intranet_url}
+        NODE_PATH: /opt/nodejs/node_modules
+        REGION: ${vars.region}
+        OSS_BUCKET_NAME: ${vars.bucketName}
+        OSS_BUCKET_OBJECT_PATH: ${vars.name}/cap_audiobook_videos
+        LD_LIBRARY_PATH: >-
+           /code:/code/lib:/usr/local/lib:/opt/lib:/opt/php8.1/lib:/opt/php8.0/lib:/opt/php7.2/lib
+        PATH: >-
+          /var/fc/lang/python3.12/bin:/var/fc/lang/nodejs20/bin:/usr/local/bin/apache-maven/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/ruby/bin:/opt/bin:/code:/code/bin:/opt/nodejs20/bin
+      functionName: ${vars.videoCompositionFnName}
+      code: ./code/composition
+      triggers:
+        - triggerConfig:
+            methods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            authType: anonymous
+            disableURLInternet: false
+          triggerName: defaultTrigger
+          description: ''
+          qualifier: LATEST
+          triggerType: http
+      # customDomain:
+      #   protocol: "HTTP"
+      #   route:
+      #     path: "/*"
+      #     qualifier: "LATEST"
+      #   domainName: auto
+
+  AudioBookGenFlow:
+    component: flow
+    props:
+      name: ${vars.name}
+      accountId: ${config("AccountID")}
+      region: ${vars.region}
+      description: 'CAP AI 有声读物智能化生成'
+      definition: ${yaml(file('./code/flow/flow-latest.yaml'))}
+      compositionEndpoint: ${resources.VideoComposition.output.url.system_intranet_url}
+      remotionEndpoint:  ${resources.Remotion.output.url.system_intranet_url}
+      roleArn: "{{ flowRoleArn }}"
+      executionMode: 'Standard'
+
+  AudioBookFe:
+    component: fc3
+    props:
+      region: '${vars.region}'
+      description: 有声读物前端
+      timeout: 600
+      diskSize: 512
+      customRuntimeConfig:
+        port: 3000
+        command:
+          - bootstrap
+      layers:
+        - acs:fc:${vars.region}:official:layers/Nodejs18/versions/1
+        - >-
+          acs:fc:${vars.region}:1154600634854327:layers/release-audio-book-fe/versions/1
+      runtime: custom.debian10
+      instanceConcurrency: 1
+      memorySize: 3072
+      role: "{{ invokeFnfRole }}"
+      cpu: 2
+      environmentVariables:
+        NODE_PATH: /opt/nodejs/node_modules
+        REGION: ${vars.region}
+        FLOW_NAME: ${vars.name}
+        PATH: >-
+          /opt/nodejs18/bin::/usr/local/bin/apache-maven/bin:/usr/local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/ruby/bin:/opt/bin:/code:/code/bin:/opt/nodejs/node_modules/.bin
+      functionName: ${vars.audioBookFeName}
+      code: ./code/audiobook-fe
+      triggers:
+        - triggerConfig:
+            methods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            authType: anonymous
+            disableURLInternet: false
+          triggerName: defaultTrigger
+          description: ''
+          qualifier: LATEST
+          triggerType: http
+      customDomain:
+        protocol: "HTTP"
+        route:
+          path: "/*"
+          qualifier: "LATEST"
+        domainName: auto
+
+  
+
+  

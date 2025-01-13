@@ -1,0 +1,6 @@
+shared:   # 共享变量
+  dashscopeApiKey:
+    value: ''
+    description: '百炼的 API-KEY，获取方式请参考：<a href="https://help.aliyun.com/zh/model-studio/developer-reference/get-api-key" target="blank">如何获取</a>'
+    type: string
+    sensitive: true

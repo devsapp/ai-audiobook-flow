@@ -1,0 +1,173 @@
+Type: StateMachine
+Name:  ${this.props.name}
+SpecVersion: v1
+Timeout: 600
+StartAt: ContentGenerateLLM
+States:
+  - Name: ContentGenerateLLM
+    Type: Task
+    Action: DashScope:QwenTextGeneration
+    TaskMode: RequestComplete
+    Parameters:
+      model: qwen-max
+      api_key: ${vars.dashscopeApiKey}
+      messages:
+        - role: user
+          content.$: format("请根据用户输入的内容{}生成150字的散文", $Input.input)
+        - role: system
+          content: 你是一个AI智能助手。
+    InputConstructor:
+      input.$: $Input["input"]
+      $: $Input
+    OutputConstructor:
+      ContentGenerateLLM_output.$: toJSON($Output.output.choices[0].message.content)
+      $: $Input
+    Next: Parallel0
+  - Name: Parallel0
+    Type: Parallel
+    Branches:
+      - StartAt: PromptTransfromer
+        States:
+          - Name: PromptTransfromer
+            Type: Task
+            Action: DashScope:QwenTextGeneration
+            TaskMode: RequestComplete
+            Parameters:
+              model: qwen-max
+              api_key: ${vars.dashscopeApiKey}
+              messages:
+                - role: user
+                  content.$: >-
+                    format("已知输入内容《{}》, 请将上述内容进行英文提示词的转化，请直接给出英文提示词结果",
+                    $Input.input)
+                - role: system
+                  content: 你是一个AI智能助手。
+            InputConstructor:
+              input.$: $Input["ContentGenerateLLM_output"]
+              $: $Input
+            OutputConstructor:
+              PromptTransfromer_output.$: toJSON($Output.output.choices[0].message.content)
+              $: $Input
+            End: true
+      - StartAt: COSYVOICE
+        States:
+          - Name: COSYVOICE
+            Type: Task
+            Action: FC:InvokeFunction
+            TaskMode: RequestComplete
+            Parameters:
+              invocationType: Sync
+              resourceArn: >-
+                acs:fc:${vars.region}:${this.props.accountId}:functions/${vars.cosyVoiceFnName}/LATEST
+              body:
+                content.$: $Input.input
+            InputConstructor:
+              input.$: $Input["ContentGenerateLLM_output"]
+              $: $Input
+            OutputConstructor:
+              COSYVOICE_audioUrl.$: $Output.Body
+              $: $Input
+            End: true
+      - StartAt: TitleExport
+        States:
+          - Name: TitleExport
+            Type: Task
+            Action: DashScope:QwenTextGeneration
+            TaskMode: RequestComplete
+            Parameters:
+              model: qwen-max
+              api_key: ${vars.dashscopeApiKey}
+              messages:
+                - role: user
+                  content.$: format("将输入内容{}总结成5-6个字的标题, 直接返回标题内容即可", $Input.input)
+                - role: system
+                  content: 你是一个AI智能助手。
+            InputConstructor:
+              input.$: $Input["ContentGenerateLLM_output"]
+              $: $Input
+            OutputConstructor:
+              TitleExport_title.$: toJSON($Output.output.choices[0].message.content)
+              $: $Input
+            End: true
+    OutputConstructor:
+      $: jsonMerge($Output.Branch2, jsonMerge($Output.Branch1, $Output.Branch0))
+    Next: Parallel1
+  - Name: Parallel1
+    Type: Parallel
+    Branches:
+      - StartAt: Paraformer
+        States:
+          - Name: Paraformer
+            Type: Task
+            Action: FC:InvokeFunction
+            TaskMode: RequestComplete
+            Parameters:
+              invocationType: Sync
+              resourceArn: >-
+                acs:fc:${vars.region}:${this.props.accountId}:functions/${vars.paraformerFnName}/LATEST
+              body:
+                url.$: $Input.input
+            InputConstructor:
+              input.$: $Input["COSYVOICE_audioUrl"]
+              $: $Input
+            OutputConstructor:
+              Paraformer_subtitleObj.$: $Output.Body
+              Paraformer_audioUrl.$: $Input.input
+              $: $Input
+            End: true
+      - StartAt: FluxSchnell
+        States:
+          - Name: FluxSchnell
+            Type: Task
+            Action: FC:InvokeFunction
+            TaskMode: RequestComplete
+            Parameters:
+              invocationType: Sync
+              resourceArn: >-
+                acs:fc:${vars.region}:${this.props.accountId}:functions/${vars.fluxSchnellFnName}/LATEST
+              body:
+                prompt.$: $Input.input
+            InputConstructor:
+              input.$: $Input["PromptTransfromer_output"]
+              $: $Input
+            OutputConstructor:
+              FluxSchnell_bannerUrl.$: $Output.Body
+              $: $Input
+            End: true
+    OutputConstructor:
+      $: jsonMerge($Output.Branch1, $Output.Branch0)
+    Next: RequestToRemotion
+  - Name: RequestToRemotion
+    Type: Task
+    Action: HTTP:Request
+    TaskMode: RequestComplete
+    Parameters:
+      headers:
+        Content-Type: application/json
+      body:
+        bannerUrl.$: $Input.bannerUrl
+        audioUrl.$: $Input.audioUrl
+        title.$: $Input.title
+        subtitleObj.$: $Input.subtitleObj
+      query: {}
+      method: POST
+      url: >-
+        ${this.props.remotionEndpoint}/invoke
+    InputConstructor:
+      bannerUrl.$: $Input["FluxSchnell_bannerUrl"]
+      audioUrl.$: $Input["Paraformer_audioUrl"]
+      subtitleObj.$: $Input["Paraformer_subtitleObj"]
+      title.$: $Input["TitleExport_title"]
+      $: $Input
+    OutputConstructor:
+      RequestToRemotion_videoUrl.$: $Output
+      $: $Input
+    Next: Pass_Node
+  - Name: Pass_Node
+    Type: Pass
+    InputConstructor:
+      $: $Input
+    OutputConstructor:
+      videoUrl.$: $Input["RequestToRemotion_videoUrl"]
+    End: true
+
